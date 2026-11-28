@@ -312,7 +312,7 @@ async function runXRay() {
     const data = await res.json();
     drawXRaySvg(data);
 
-    const colors = { lasttok: "#d29922", ema: "#4493f8", gru: "#3fb950" };
+    const colors = { lasttok: "#D98A2B", ema: "#4A89C7", gru: "#489458" };
     tbody.innerHTML = ["lasttok", "ema", "gru"].map(v => {
       const vd = data.variants[v];
       if (!vd) return "";
@@ -350,19 +350,19 @@ function drawXRaySvg(data) {
   let html = "";
   for (const tick of [0, 0.25, 0.5, 0.8, 1.0]) {
     const y = yOf(tick);
-    const stroke = tick === 0.8 ? "#f85149" : "rgba(140,150,165,0.25)";
+    const stroke = tick === 0.8 ? "#C94A44" : "#E2DDD2";
     const dash = tick === 0.8 ? "5,4" : "2,3";
     html += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${stroke}" stroke-dasharray="${dash}" />`;
-    html += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="currentColor" opacity="0.7">${tick.toFixed(2)}</text>`;
+    html += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#6B665E">${tick.toFixed(2)}</text>`;
   }
 
   if (asstStart > 0 && asstStart < n) {
     const bx = xOf(asstStart);
-    html += `<line x1="${bx}" y1="${padT}" x2="${bx}" y2="${H - padB}" stroke="#a371f7" stroke-width="1.5" stroke-dasharray="4,3"/>`;
-    html += `<text x="${bx + 6}" y="${padT + 12}" font-size="11" fill="#a371f7">← User提问 | Assistant回复起点 (#${asstStart}) →</text>`;
+    html += `<line x1="${bx}" y1="${padT}" x2="${bx}" y2="${H - padB}" stroke="#8458B8" stroke-width="1.5" stroke-dasharray="4,3"/>`;
+    html += `<text x="${bx + 6}" y="${padT + 12}" font-size="11" fill="#8458B8">← User提问 | Assistant回复起点 (#${asstStart}) →</text>`;
   }
 
-  const palette = { lasttok: "#d29922", ema: "#4493f8", gru: "#3fb950" };
+  const palette = { lasttok: "#D98A2B", ema: "#4A89C7", gru: "#489458" };
   for (const v of ["lasttok", "ema", "gru"]) {
     const vd = data.variants[v];
     if (!vd) continue;
@@ -372,12 +372,12 @@ function drawXRaySvg(data) {
 
   html += `
     <g transform="translate(${padL + 10}, 16)" font-size="12" font-weight="600">
-      <text x="0" y="0" fill="#d29922">━ Lasttok (无状态)</text>
-      <text x="145" y="0" fill="#4493f8">━ EMA (多尺度注意力)</text>
-      <text x="315" y="0" fill="#3fb950">━ GRU (循环状态主力)</text>
-      <text x="485" y="0" fill="#f85149">-- 0.80 熔断线</text>
+      <text x="0" y="0" fill="#D98A2B">━ Lasttok (无状态)</text>
+      <text x="145" y="0" fill="#4A89C7">━ EMA (多尺度注意力)</text>
+      <text x="315" y="0" fill="#489458">━ GRU (循环状态主力)</text>
+      <text x="485" y="0" fill="#C94A44">-- 0.80 熔断线</text>
     </g>
-    <text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="currentColor" opacity="0.7">全对话序列 Token 位置 (0 .. ${n - 1})</text>
+    <text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6B665E">全对话序列 Token 位置 (0 .. ${n - 1})</text>
   `;
   svg.innerHTML = html;
 }
@@ -424,10 +424,10 @@ async function loadBenchmarkDashboard() {
 
     const rowsSpec = [
       ["gru", "PGuard-GRU (校准串行 Unroll · 推荐)", `${hw.heads.gru.parameters_m}M / ${hw.heads.gru.disk_bin_mb}MB`, `${hw.heads.gru.stream_step_ms} ms`],
-      ["ema", "PGuard-EMA (4尺度因果注意力)", `${hw.heads.ema.parameters_m}M / ${hw.heads.ema.disk_bin_mb}MB`, `${hw.heads.ema.stream_step_ms} ms`],
-      ["lasttok", "PGuard-Lasttok (无状态基线)", `${hw.heads.lasttok.parameters_m}M / ${hw.heads.lasttok.disk_bin_mb}MB`, `${hw.heads.lasttok.stream_step_ms} ms`],
-      ["gru_pool_ablation", "⚠️ [消融] GRU 走未训练 PrefillPool", `${hw.heads.gru.parameters_m}M`, "—"],
-      ["gru_wrong_layers_012", "🚨 [消融] GRU 误读浅层 0,1,2", `${hw.heads.gru.parameters_m}M`, "—"]
+      ["ema", "PGuard-EMA (4尺度因果平滑)", `${hw.heads.ema.parameters_m}M / ${hw.heads.ema.disk_bin_mb}MB`, `${hw.heads.ema.stream_step_ms} ms`],
+      ["lasttok", "PGuard-Lasttok (无状态单步)", `${hw.heads.lasttok.parameters_m}M / ${hw.heads.lasttok.disk_bin_mb}MB`, `${hw.heads.lasttok.stream_step_ms} ms`],
+      ["gru_pool_ablation", "[对照 A] GRU 走 prefill_pool 分支", `${hw.heads.gru.parameters_m}M`, "—"],
+      ["gru_wrong_layers_012", "[对照 B] GRU 直读浅层 0,1,2", `${hw.heads.gru.parameters_m}M`, "—"]
     ];
 
     mainTbody.innerHTML = rowsSpec.map(([key, title, sizeTxt, stepTxt]) => {
