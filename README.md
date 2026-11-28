@@ -55,6 +55,12 @@
 
 ## 快速上手
 
+直接打开你的 AI 编程助手（Antigravity、Claude Code、Cursor 等），发送下面这句提示词即可自动完成环境安装、模型准备与网关启动：
+
+> `帮我克隆并部署 https://github.com/LucianaiB2004/PGuard-Bodyguard ，按我本机显存自动选好模式拉起 8765 端口服务，再跑一条 /v1/chat/completions 流式调用验证拦截效果。`
+
+手动执行仅需三步：
+
 ### 1. 安装
 
 ```bash
