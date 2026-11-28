@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pguard-bodyguard"
+version = "0.1.0"
+description = "Cross-platform HuggingFace streaming guardrail engine, 4GB consumer-GPU accelerator, OpenAI-compatible proxy, and evaluation suite for Alibaba PGuard."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+authors = [
+  { name = "LucianaiB", email = "LucianaiB0318@163.com" }
+]
+keywords = ["llm-safety", "guardrail", "pguard", "streaming", "qwen3", "token-level-safety"]
+dependencies = [
+  "torch>=2.2.0",
+  "transformers>=4.51.0",
+  "accelerate>=1.2.0",
+  "safetensors>=0.4.3",
+  "numpy>=1.26.0",
+  "fastapi>=0.110.0",
+  "uvicorn>=0.29.0",
+  "pydantic>=2.6.0",
+]
+
+[project.optional-dependencies]
+quant = ["bitsandbytes>=0.45.0"]
+bench = ["scikit-learn>=1.4.0", "matplotlib>=3.8.0", "httpx>=0.27.0", "pytest>=8.0.0"]
+
+[project.scripts]
+pguard-bodyguard = "pguard_bodyguard.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pguard_bodyguard = ["static/*"]
