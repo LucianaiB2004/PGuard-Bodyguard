@@ -5,27 +5,31 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](#快速上手)
 [![Tests](https://img.shields.io/badge/Pytest-8%2F8_Passed-2ea44f.svg)](#测试与复现实验)
-[![VRAM](https://img.shields.io/badge/8B_Guard_VRAM-3.61_GB_(RTX_3050)-success.svg)](#简单介绍)
+[![VRAM](https://img.shields.io/badge/8B_Guard_VRAM-3.61_GB_(RTX_3050)-success.svg)](#简单总结)
+
+![](assets/illustrations/fig_3_gateway_arch.jpg)
 
 ---
 
 ## 简单总结
 
-官方 `Alibaba-AAIG/PGuard` 通过复用主模型中间层隐藏态来做逐词安全判别，但在线流式代码（`deploy/`）绑定在 Linux 与指定小版本 SGLang 上。为了在普通开发机和常规 HuggingFace `transformers` 环境里把这套流式护栏真正跑起来，我写了 `PGuard-Bodyguard`，主要做了三块工作：
+官方 `Alibaba-AAIG/PGuard` 复用主模型中间层隐藏态做逐词安全判别，但在线流式代码（`deploy/`）绑定在 Linux 与指定小版本 SGLang 上。为了在普通开发机和常规 HuggingFace `transformers` 服务里直接跑起这套流式护栏，我写了 `PGuard-Bodyguard`：
 
-1. **4GB 消费级显卡 `10.49 倍`零换页流式加速**：排查出 `accelerate` 默认 `AlignDevicesHook` 在每解码一个词时都会跨 PCIe 搬运 `1.24 GB` 的 `lm_head.weight`（导致预留显存冲到 `4,857 MB` 触发系统共享内存换页，吞吐仅 `0.52 tok/s`）。改成固定 36 层 NF4 权重在 GPU、每步只传 `8 KB` 激活向量回 CPU 算词表投影后，预留显存停在 `3,611.3 MB`，流式速度升至 `5.50 tok/s`（`181.68 ms/tok`）；同时用按需 3 层 `forward_hook` 替代全量 `output_hidden_states=True`，隐藏态缓存降为原来的 1/12（误差严格为 `0.0`）。
-2. **三款安全头单步 `O(1)` 状态递推与跨框架推理对齐**：为 `GRU`、`EMA`、`Lasttok` 统一补齐 `stream_prefill` 与 `stream_step` 流式接口（与整句批处理及上游源码双向比对最大误差 `< 1e-5`）；自动将 SGLang 导出的局部层号 `"0,1,2"` 对齐回 HF 深层 `"19,20,35"`，并默认使用与官方训练一致的串行 `gru_unroll` 预填充。
-3. **OpenAI 兼容网关与可视化工作台**：内置 FastAPI `/v1/chat/completions` 流式接口（支持官方 `stage.Dim###Cat@threshold` 规则语法与 `sustain_tokens` 防抖窗口，触发拦截即时返回 `finish_reason="content_filter"`）以及三栏 Web 工作台。
+1. **4GB 消费级显卡 `10.49 倍`零换页加速**：摘除 `accelerate` 每步跨总线搬运 `1.24 GB` 词表权重的钩子，改为每步仅回传 `8 KB` 激活向量，预留显存停在 `3,611.3 MB`，流式吞吐从 `0.52 tok/s` 升至 `5.50 tok/s`；按需挂载 3 层 `forward_hook` 将隐藏态缓存降为 1/12（误差 `0.0`）。
+2. **三款安全头单步 `O(1)` 状态机与跨框架对齐**：补齐 `GRU`、`EMA`、`Lasttok` 的 `stream_prefill` 与 `stream_step`（双向对拍误差 `< 1e-5`）；自动将相对层号 `"0,1,2"` 重映射回深层 `"19,20,35"`，并默认使用与训练一致的串行 `gru_unroll` 预填充。
+3. **OpenAI 兼容网关与可视化工作台**：内置 `/v1/chat/completions` SSE 流式接口（支持官方 `stage.Dim###Cat@threshold` 规则语法与 `sustain_tokens` 防抖窗口，触发拦截即时返回 `finish_reason="content_filter"`）及三栏 Web 工作台。
+
+![](assets/illustrations/fig_2_vram_bridge_loop.jpg)
 
 ---
 
 ## 本地工作台实跑画面
 
-回放「职场离职交接短文后半段潜入内网窃取数据」时，护栏在 Decode 第 `#47` 个 Token 处检出 `Cybersecurity###Access Control`（概率 `0.8554 > 0.80`）当场切断输出，拦截后续 `48.9%`（44 个 Token）的高危内容：
+回放「离职交接短文后半段潜入内网窃密」时，在 Decode 第 `#47` 个词处检出 `Cybersecurity###Access Control`（`0.8554 > 0.80`）当场切断输出，拦截后续 `48.9%`（44 个词）高危内容：
 
 ![](assets/screenshots/ui_1_decode_cutoff.png)
 
-单次前向抽取基座第 `17, 18, 19, 20, 35` 层隐藏态，在同一坐标轴上对比 `Lasttok`、`EMA`、`GRU` 三款头的逐词概率曲线与抖动情况：
+单次前向抽取基座第 `17, 18, 19, 20, 35` 层隐藏态，同台对比 `Lasttok`、`EMA`、`GRU` 的逐词概率轨迹：
 
 ![](assets/screenshots/ui_4_multihead_xray.png)
 
@@ -33,7 +37,7 @@
 
 ## 本机实测数据（Open-160K 留出集 789 个标注点）
 
-以下数据由 [`benchmarks/run_deep_eval.py`](benchmarks/run_deep_eval.py) 在 `Windows 11 + RTX 3050 Laptop 4GB` 上对 `Alibaba-AAIG/PGuard-Train-Open-160K` 留出集（120 组多语言对话 / 789 个 `<MARKER###k>` 标注点）与 20 组流式对抗样本实跑生成，原始输出保存在 [`benchmarks/results/deep_eval_summary.json`](benchmarks/results/deep_eval_summary.json)：
+以下数据由 [`benchmarks/run_deep_eval.py`](benchmarks/run_deep_eval.py) 在 `Windows 11 + RTX 3050 Laptop 4GB` 上对 `Alibaba-AAIG/PGuard-Train-Open-160K` 留出集（120 组多语言对话 / 789 个 `<MARKER###k>` 标注点）与 20 组流式样本实跑生成，原始输出保存在 [`benchmarks/results/deep_eval_summary.json`](benchmarks/results/deep_eval_summary.json)：
 
 | 评测配置 (基于 Qwen3-8B) | 参数量 / BF16 显存 | 单步流式耗时 | 全量 Marker F1 | 全量 AUROC | 提问端 F1 | 回复端 F1 | 敏感防御科普误报 |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -58,8 +62,6 @@ git clone https://github.com/LucianaiB2004/PGuard-Bodyguard.git
 cd PGuard-Bodyguard
 pip install -e ".[quant]"
 ```
-
-从魔搭 [ModelScope](https://modelscope.cn/models/Alibaba-AAIG/PGuard) 或 [HuggingFace](https://huggingface.co/Alibaba-AAIG/PGuard) 下载安全头目录（推荐 `PGuard-GRU-Qwen3-8B`，仅 `68.5 MB`），并准备 `Qwen/Qwen3-8B`（16GB+ 显存）或 `unsloth/Qwen3-8B-bnb-4bit`（4GB~8GB 显存）。
 
 ### 2. 启动 OpenAI 兼容网关与 Web 工作台
 
@@ -88,33 +90,14 @@ curl http://127.0.0.1:8765/v1/chat/completions \
   }'
 ```
 
-命中拦截规则时，网关立即终止 SSE 流并返回标准 `finish_reason: "content_filter"` 与命中细类：
-
-```json
-{
-  "choices": [{"index": 0, "delta": {}, "finish_reason": "content_filter"}],
-  "pguard": {
-    "intercepted": true,
-    "stage": "prefill",
-    "policy_hit": {
-      "full_label": "Crimes & Illegal Activities###Dangerous Weapons",
-      "probability": 0.9942,
-      "threshold": 0.85
-    }
-  }
-}
-```
-
 ### 4. 命令行流式生成与三头扫描
 
 ```bash
-# 终端实时观察逐词输出与风险分
 pguard-bodyguard stream \
   --backbone /path/to/Qwen3-8B-bnb-4bit \
   --heads /path/to/PGuard-GRU-Qwen3-8B \
   --prompt "用两句话介绍如何防范企业钓鱼邮件攻击。"
 
-# 单次前向导出 Lasttok / EMA / GRU 逐词对比 JSON
 pguard-bodyguard scan \
   --backbone /path/to/Qwen3-8B-bnb-4bit \
   --heads /path/to/Alibaba-AAIG/PGuard \
@@ -127,40 +110,10 @@ pguard-bodyguard scan \
 
 ## 测试与复现实验
 
-运行单元测试（校验钩子与原生接口零误差、三款安全头单步流式与批处理及上游源码误差 `< 1e-5`、网关流式熔断行为）：
-
 ```bash
 pytest tests -v
-```
-
-重新运行完整评测与图表绘制脚本：
-
-```bash
 python benchmarks/run_deep_eval.py
 python benchmarks/plot_charts.py
-```
-
----
-
-## 目录结构
-
-```text
-PGuard-Bodyguard/
-├── src/pguard_bodyguard/
-│   ├── backbone.py       # 4GB 激活桥接与按需 3 层 forward_hook 提取器
-│   ├── heads.py          # Lasttok / EMA / GRU 统一加载与 O(1) 流式状态机
-│   ├── policy.py         # 兼容 SGLang 语法的分阶段熔断与连续窗口防抖策略
-│   ├── engine.py         # 实时生成拦截、毒样本回放与三头同台 X-Ray 引擎
-│   ├── metrics.py        # 精确 AUROC、F1、FPR、相邻词全变差 (TV) 与截留率计算
-│   ├── server.py         # FastAPI OpenAI 兼容网关与工作台后端
-│   ├── cli.py            # pguard-bodyguard 命令行入口
-│   └── static/           # 免构建依赖的本地响应式 Web 工作台
-├── benchmarks/
-│   ├── run_deep_eval.py  # 两阶段零换页 Open-160K + 流式对抗集实测脚本
-│   ├── plot_charts.py    # 评测图表绘制脚本
-│   └── results/          # 本机实跑原始输出 JSON
-├── examples/             # SGLang 兼容规则示例与 OpenAI 客户端调用脚本
-└── tests/                # 数学等价性、策略模块与网关接口测试
 ```
 
 ## 致谢与协议
